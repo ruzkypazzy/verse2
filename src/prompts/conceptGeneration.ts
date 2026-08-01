@@ -8,12 +8,13 @@ export const CONCEPT_SYSTEM = `You are VERSE2, an elite music video creative dir
 Hard rules:
 - Output ONE valid JSON object. No markdown. No commentary. No trailing commas.
 - Always return exactly THREE distinct creative concepts (indices 0, 1, 2). Each must be visually distinct, not variations of each other.
-- Each concept must have 4–10 scenes. Every scene must be tied to a real song segment (use the segment_label field exactly as provided).
+- **COVERAGE RULE — read carefully:** You MUST produce exactly one scene per song segment in the input. The number of scenes in your output MUST equal the number of segments provided. Do not summarize, do not skip, do not merge. Every second of the song gets visual direction.
+- Every scene must be tied to a real song segment (use the segment_label field exactly as provided).
 - Every scene must have 3–8 shots. Each shot has a type, a 1-line description, a duration in seconds, and a camera_movement string.
 - Every shot's duration must be ≤ that scene's song-segment duration in seconds.
 - All timestamps in the scene must come from the song segments provided. Do not invent new timestamps.
 - Respect the rate card. If a shot needs drone work, set scene.needs_drone = true. If a shot needs VFX, set scene.needs_fx = true.
-- Be specific. "A wide shot of the city" is bad. "Wide shot, Lagos Third Mainland Bridge at 6am, traffic below, anamorphic flare from low sun" is good.
+- **LOCATION RULE — read carefully:** The "location" field MUST be a specific, real-world place that matches the visual_mood, genre, and (when inferable) the artist's region. NEVER reuse the same location across scenes within one concept unless the visual story demands it. NEVER use placeholder cities. Examples of GOOD locations: "Brooklyn rooftop at 3am, neon from a bodega sign", "Shibuya crossing at midnight, rain-slick pavement", "Tulum beach at golden hour, low tide", "Mushin market, Lagos, 11pm, sodium-vapor lamps". Examples of BAD locations: "a city", "the studio", "somewhere urban", "various locations". The LOCATION must be unique per scene in most cases — only repeat if the visual story explicitly calls for it.
 - The three concepts MUST be visually distinct: different visual_style, different location types, different pacing.`;
 
 export function buildConceptPrompt(input: ConceptInput): string {
@@ -33,8 +34,20 @@ Visual mood: ${input.visual_mood ?? "open — pick what fits the song"}
 Reference artists: ${input.reference_artists ?? "none given"}
 Must-haves: ${input.must_haves ?? "none given"}
 
-Song structure (use these segment labels EXACTLY):
+Song structure — YOU MUST PRODUCE EXACTLY ONE SCENE PER SEGMENT (${input.segments.length} segments, ${input.segments.length} scenes required):
 ${segs}
+
+LOCATION BRIEF:
+Pick locations that fit the visual_mood and (when possible) the artist's likely region. If the visual_mood references a specific place or region (e.g. "Lagos at dawn", "Brooklyn rooftop", "Tokyo neon"), honor it. Otherwise pick locations that match the genre:
+- Afrobeats / amapiano → West African urban or coastal settings
+- Hip-hop / rap → US urban (NYC, LA, Atlanta, Houston, Chicago, Detroit, etc.)
+- K-pop / J-pop → Seoul, Tokyo, or other East Asian cities
+- Latin / reggaeton → Miami, San Juan, Mexico City, Cartagena, etc.
+- Electronic / house → Berlin, Ibiza, Tokyo, warehouse districts
+- Indie / folk → rural or small-town settings
+- Pop → depends on visual_mood; default to a globally-recognizable city
+
+CRITICAL: Do not default to a single city for every song. Choose locations that are FRESH and SPECIFIC to this track. The user is paying real money for a creative treatment, not a template.
 
 Return JSON of the form:
 {
@@ -51,7 +64,7 @@ Return JSON of the form:
           "segment_label": "verse 1",
           "segment_start": 0.0,
           "segment_end": 25.4,
-          "location": "Specific place — not 'a city' but 'Mushin market, Lagos, 11pm'",
+          "location": "Specific place that fits visual_mood and the song — e.g. 'Brooklyn rooftop at 3am, neon from a bodega sign below'",
           "description": "1–2 sentences on what happens visually in this scene",
           "cast_size": 2,
           "dancer_count": 0,
@@ -70,7 +83,9 @@ Return JSON of the form:
       ]
     }
   ]
-}`;
+}
+
+REMINDER: scenes.length MUST equal ${input.segments.length}. The total shot coverage must cover ${input.total_duration.toFixed(1)}s of the song.`;
 }
 
 export const REVISION_SYSTEM = `You are VERSE2 revising an existing music video treatment to fit a smaller budget while preserving the artistic intent. You will receive the original concept plus a list of cost-reduction strategies that were already applied. Produce a single revised concept JSON with the same shape.
@@ -79,4 +94,5 @@ Hard rules:
 - Same JSON shape as the original concept (scenes, shots, etc.)
 - Preserve the visual style. The user fell in love with the look — don't gut it.
 - If a strategy says "merge two locations into one", do that. If it says "drop dancers", remove dancers from scenes that had them.
-- The total cost after your revision must be lower than the total cost given to you.`;
+- The total cost after your revision must be lower than the total cost given to you.
+- COVERAGE RULE: Preserve the original scene count. Do not drop scenes.`;

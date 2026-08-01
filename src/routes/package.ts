@@ -19,11 +19,23 @@ const FILES_WHITELIST = new Set([
 ]);
 
 packageRouter.post("/v1/package", x402PackageGate(), async (req: Request, res: Response) => {
-  // Body is optional. Marketplace QA probes may POST with empty body
-  // to verify the paid path. Default to a public demo audio.
+  // Body parsing. Paid calls MUST include audio_url. We allow an empty body
+  // only for true probes (marketplace QA, onchainos auto-replay with no params).
+  // If the body has ANY keys but no audio_url, we reject — the user has paid
+  // 2 USDT0 for a service that requires their track; silently substituting the
+  // demo track would be a bait-and-switch.
   const body = (req.body ?? {}) as Record<string, unknown>;
-  const audio_url = (typeof body.audio_url === "string" && body.audio_url.length > 0)
-    ? body.audio_url
+  const bodyKeys = Object.keys(body);
+  const hasAudioUrl = typeof body.audio_url === "string" && (body.audio_url as string).length > 0;
+  if (!hasAudioUrl && bodyKeys.length > 0) {
+    res.status(400).json({
+      error: "audio_url is required",
+      message: "POST /v1/package requires a JSON body with `audio_url` (the song you want analyzed). Empty bodies are reserved for marketplace probes.",
+    });
+    return;
+  }
+  const audio_url = hasAudioUrl
+    ? (body.audio_url as string)
     : "https://verse2.org/demo-track.wav";
   // Respond IMMEDIATELY with status=processing. The marketplace UI has a
   // very short client-side timeout (1-2s). The package build runs in

@@ -109,6 +109,7 @@ export interface CostBreakdown {
   over_budget: boolean;
   budget_cap: number | null;
   optimization_attempts: number;
+  scale_factor?: number;
   final_iteration: number;
 }
 

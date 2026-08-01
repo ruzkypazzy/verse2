@@ -1,0 +1,11 @@
+scene_index,section,shot_index,shot_type,duration_sec,camera_movement,description
+0,intro,0,wide,4,drone push-in,Wide shot capturing the bustling market with vibrant stalls and people moving about.
+0,intro,1,medium,3.5,static,"Medium shot of a vendor skillfully preparing street food, highlighting their expressions."
+0,intro,2,close-up,2.5,handheld,"Close-up of a customer tasting food, showcasing their delight."
+0,intro,3,overhead,4,drone static,"Overhead shot of the market, revealing the intricate layout and flow of the crowd."
+1,verse 1,0,medium,2,handheld pan,"Medium shot of a dancer performing on the street, surrounded by onlookers."
+1,verse 1,1,close-up,1,static,"Close-up of the performer's feet, emphasizing the rhythm of their movements."
+2,chorus 1,0,wide,5,drone circling,Wide shot of the entire plaza filled with people dancing and celebrating.
+2,chorus 1,1,medium,4,handheld,"Medium shots of individuals enjoying the moment, each showcasing unique expressions."
+2,chorus 1,2,close-up,2.5,static,"Close-up of a group of friends laughing and singing along, embodying the joy of the moment."
+2,chorus 1,3,overhead,3,drone static,"Overhead shot of the crowd, revealing intricate patterns in the dance movements."

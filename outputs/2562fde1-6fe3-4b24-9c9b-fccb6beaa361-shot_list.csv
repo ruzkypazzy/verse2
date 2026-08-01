@@ -1,0 +1,9 @@
+scene_index,section,shot_index,shot_type,duration_sec,camera_movement,description
+0,intro,0,wide,6,static,"Wide shot of Mushin market capturing the vibrant chaos, with neon lights reflecting off wet pavement."
+0,intro,1,close-up,3,handheld,"Close-up of a vendor's hand packing fruits, highlighting the textures and colors."
+0,intro,2,medium,4,tracking,"Medium shot of two friends laughing as they walk through the market, lights twinkling around them."
+1,verse 1,0,drone,2,drone pull-away,"Drone shot revealing the sprawling cityscape of Victoria Island, highlighting the skyline."
+1,verse 1,1,close-up,1,static,"Close-up of a character's face illuminated by the city lights, showing contemplation."
+2,chorus 1,0,wide,5,static,"Wide shot of the dance floor packed with people dancing, lights flashing overhead."
+2,chorus 1,1,medium,3,handheld,"Medium shot of a dancer spinning, capturing the movement and energy of the crowd around them."
+2,chorus 1,2,close-up,3,static,"Close-up of a DJ mixing tracks, with vibrant lights reflecting off the turntables."

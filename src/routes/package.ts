@@ -15,6 +15,7 @@ const FILES_WHITELIST = new Set([
   "treatment.pdf",
   "shot_list.csv",
   "shooting_schedule.csv",
+  "budget.csv",
 ]);
 
 packageRouter.post("/v1/package", x402PackageGate(), async (req: Request, res: Response) => {
@@ -43,7 +44,7 @@ packageRouter.post("/v1/package", x402PackageGate(), async (req: Request, res: R
   });
   res.json({
     status: "processing",
-    message: "Package build queued. Poll GET /v1/jobs/:id for status. When complete, GET /v1/jobs/:id/files/treatment.{html,pdf} and /shot_list.csv contain the deliverables. The package typically completes in 30-60 seconds.",
+    message: "Package build queued. Poll GET /v1/jobs/:id for status. When complete, GET /v1/jobs/:id/files/treatment.{html,pdf}, shot_list.csv, shooting_schedule.csv, and budget.csv contain the deliverables. The package typically completes in 30-60 seconds.",
     jobId,
     audio_url,
     startedAt,
@@ -53,6 +54,7 @@ packageRouter.post("/v1/package", x402PackageGate(), async (req: Request, res: R
       treatment_pdf: `${env.publicBaseUrl}/v1/jobs/${jobId}/files/treatment.pdf`,
       shot_list: `${env.publicBaseUrl}/v1/jobs/${jobId}/files/shot_list.csv`,
       shooting_schedule: `${env.publicBaseUrl}/v1/jobs/${jobId}/files/shooting_schedule.csv`,
+      budget: `${env.publicBaseUrl}/v1/jobs/${jobId}/files/budget.csv`,
     },
   });
   return;

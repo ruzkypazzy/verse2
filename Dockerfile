@@ -32,6 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv libsndfile1 fonts-liberation libnss3 libatk1.0-0 libatk-bridge2.0-0 \
       libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \
       libpango-1.0-0 libcairo2 libasound2 libpangocairo-1.0-0 ca-certificates \
+      chromium fonts-noto-color-emoji fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 # Node deps
@@ -75,6 +76,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOST=0.0.0.0 \
     SIDECAR_URL=http://127.0.0.1:8077 \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     PUBLIC_BASE_URL=https://verse2.org \
     RECEIVING_WALLET_ADDRESS=0x72233b78747765244855dd27180bbed9c0245f96 \
     X402_NETWORK=eip155:196 \
@@ -88,3 +90,4 @@ EXPOSE 3000
 CMD ["/app/start.sh"]
 
 # 1784132783 — re-trigger build for OKX SDK integration
+# 2026-08-01 — add chromium + budget.csv for marketplace re-listing

@@ -209,11 +209,40 @@ export function buildScheduleCsv(schedule: DayCost[]): string {
   return rows.join("\n") + "\n";
 }
 
+export function buildBudgetCsv(cost: CostBreakdown): string {
+  const header = ["category", "description", "quantity", "unit_cost", "total", "currency"];
+  const rows: string[] = [header.join(",")];
+  for (const l of cost.lines) {
+    rows.push(
+      [
+        csvEscape(l.category),
+        csvEscape(l.description),
+        l.quantity,
+        l.unit_cost,
+        l.total,
+        csvEscape(l.currency),
+      ].join(",")
+    );
+  }
+  // Subtotal + misc + total (matches the optimized cap)
+  rows.push(`SUBTOTAL,,,,${cost.subtotal},${csvEscape(cost.currency)}`);
+  rows.push(`MISC,,,,${cost.misc},${csvEscape(cost.currency)}`);
+  rows.push(`TOTAL,,,,${cost.total},${csvEscape(cost.currency)}`);
+  if (cost.budget_cap) {
+    rows.push(`BUDGET_CAP,,,,${cost.budget_cap},${csvEscape(cost.currency)}`);
+    rows.push(
+      `UNDER_CAP,${cost.total <= cost.budget_cap ? "yes" : "no"},,,${cost.budget_cap - cost.total},${csvEscape(cost.currency)}`
+    );
+  }
+  return rows.join("\n") + "\n";
+}
+
 export interface OutputPaths {
   treatment_html: string;
   treatment_pdf: string;
   shot_list_csv: string;
   shooting_schedule_csv: string;
+  budget_csv: string;
 }
 
 export async function renderOutputs(
@@ -238,6 +267,10 @@ export async function renderOutputs(
 
   const schedPath = join(env.outputDir, `${jobId}-shooting_schedule.csv`);
   await writeFile(schedPath, buildScheduleCsv(result.schedule), "utf8");
+
+  // Budget CSV — deterministic cost breakdown with subtotal + cap-fit status
+  const budgetPath = join(env.outputDir, `${jobId}-budget.csv`);
+  await writeFile(budgetPath, buildBudgetCsv(result.cost), "utf8");
 
   // PDF: try Puppeteer. If it fails (e.g. no Chromium in the env), keep the HTML.
   const pdfPath = join(env.outputDir, `${jobId}-treatment.pdf`);
@@ -272,5 +305,6 @@ export async function renderOutputs(
     treatment_pdf: `${base}/v1/jobs/${jobId}/files/${pdfWritten ? "treatment.pdf" : "treatment.html"}`,
     shot_list_csv: `${base}/v1/jobs/${jobId}/files/shot_list.csv`,
     shooting_schedule_csv: `${base}/v1/jobs/${jobId}/files/shooting_schedule.csv`,
+    budget_csv: `${base}/v1/jobs/${jobId}/files/budget.csv`,
   };
 }

@@ -2,130 +2,118 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>VERSE2 — AI Music Video Director</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Verse2 — music video scripts from the song itself</title>
+  <link rel="icon" href="/favicon.svg" />
+  <link rel="stylesheet" href="/web/styles.css" />
 </head>
 <body>
-  <header class="topbar">
+  <header class="top">
     <div class="brand">
-      <img class="logo-img" src="/logo.png?v=2" alt="VERSE2" width="40" height="40" />
-      <span class="name">VERSE2</span>
-      <span class="tag">Music Video Creative Director</span>
+      <span class="mark">V2</span>
+      <div>
+        <strong>Verse2</strong>
+        <small>Creative director</small>
+      </div>
     </div>
-    <a class="link" href="/asp.json" target="_blank">ASP manifest</a>
   </header>
 
-  <main id="main">
-    <!-- STEP 1: audio -->
-    <section class="step" id="step-1">
-      <h1>Drop a track. Get a full music video treatment in 60 seconds.</h1>
-      <p class="lede">VERSE2 listens to your song, breaks it into sections, and produces a cinematic treatment with a scene-by-scene shot list and a budget that fits.</p>
-      <form id="form-audio" class="card">
-        <label class="field">
-          <span>Audio URL <small>(mp3 / wav / m4a / flac, ≤ 60MB)</small></span>
-          <input id="audio-url" type="url" required placeholder="https://example.com/your-track.mp3" />
+  <main>
+    <section id="screen-home" class="screen">
+      <p class="kicker">Give it a song</p>
+      <h1>It listens. Then it writes a film that belongs to that song.</h1>
+      <p class="lede">Upload a track or paste an audio link. Title, artist, and notes are optional. You can correct the lyrics and the reading before any script is written.</p>
+
+      <form id="start-form" class="card">
+        <p id="key-warning" class="warn hidden"></p>
+        <label class="drop" id="drop">
+          <input id="audio-file" name="audio" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aac,.opus,.webm" />
+          <span id="file-label">Tap to choose an audio file</span>
         </label>
-        <button type="submit" class="primary">Continue</button>
+        <p class="or">or</p>
+        <label>
+          Audio URL
+          <input id="audio-url" name="audio_url" type="url" placeholder="https://…" inputmode="url" />
+        </label>
+        <label>
+          Title <span class="opt">optional</span>
+          <input id="title" name="title" type="text" autocomplete="off" />
+        </label>
+        <label>
+          Artist <span class="opt">optional</span>
+          <input id="artist" name="artist" type="text" autocomplete="off" />
+        </label>
+        <label>
+          Notes <span class="opt">optional</span>
+          <textarea id="notes" name="notes" rows="3" placeholder="Anything the director should know"></textarea>
+        </label>
+        <button class="primary" type="submit">Listen to this song</button>
+        <p id="home-error" class="error hidden"></p>
       </form>
     </section>
 
-    <!-- STEP 2: interview -->
-    <section class="step hidden" id="step-2">
-      <h2>Tell us about the track</h2>
-      <form id="form-interview" class="card grid">
-        <label class="field">
-          <span>Track title</span>
-          <input id="i-title" placeholder="Lagos Sunrise" />
-        </label>
-        <label class="field">
-          <span>Artist</span>
-          <input id="i-artist" placeholder="Tunde" />
-        </label>
-        <label class="field">
-          <span>Genre</span>
-          <input id="i-genre" placeholder="afrobeats, hip-hop, ballad..." />
-        </label>
-        <label class="field">
-          <span>Currency</span>
-          <select id="i-currency">
-            <option>USD</option><option>NGN</option><option>EUR</option><option>GBP</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Budget cap <small>(optional)</small></span>
-          <input id="i-budget" type="number" min="0" placeholder="e.g. 5000000 for 5M NGN" />
-        </label>
-        <label class="field full">
-          <span>Visual mood</span>
-          <input id="i-mood" placeholder="Lagos at dawn, anamorphic flares, warm grain" />
-        </label>
-        <label class="field full">
-          <span>Reference artists / videos</span>
-          <input id="i-refs" placeholder="Burna Boy, Dave Free, the LUTZ video aesthetic" />
-        </label>
-        <label class="field full">
-          <span>Must-haves</span>
-          <textarea id="i-must" rows="2" placeholder="drone shot of the third mainland bridge..."></textarea>
-        </label>
-        <div class="actions">
-          <button type="button" class="ghost" id="back-1">Back</button>
-          <button type="submit" class="primary">Generate package</button>
-        </div>
-      </form>
+    <section id="screen-progress" class="screen hidden">
+      <p class="kicker">Working</p>
+      <h1 id="progress-title">Listening</h1>
+      <div class="bar"><span id="progress-bar"></span></div>
+      <p id="progress-label" class="lede"></p>
+      <p id="progress-error" class="error hidden"></p>
     </section>
 
-    <!-- STEP 3: loading -->
-    <section class="step hidden" id="step-3">
-      <div class="loader">
-        <div class="pulse"></div>
-        <h2 id="loading-msg">Listening to your track…</h2>
-        <div class="progress"><div class="bar" id="bar"></div></div>
-        <p class="meta" id="loading-detail">Audio analysis · 0 of 4 stages</p>
+    <section id="screen-lyrics" class="screen hidden">
+      <p class="kicker">Lyrics</p>
+      <h1>Check what it heard</h1>
+      <p class="lede">Correct Pidgin, Yoruba, slang, names, or timing. Paste lyrics if transcription failed. If this is an instrumental, say so.</p>
+      <div id="lyric-notes" class="note"></div>
+      <div id="lyric-timings" class="card meta"></div>
+      <textarea id="lyrics-text" rows="14"></textarea>
+      <div class="stack">
+        <button class="primary" id="lyrics-continue" type="button">These lyrics are right</button>
+        <button class="ghost" id="lyrics-instrumental" type="button">This is an instrumental</button>
       </div>
+      <p id="lyrics-error" class="error hidden"></p>
     </section>
 
-    <!-- STEP 4: results -->
-    <section class="step hidden" id="step-4">
-      <div class="results-head">
-        <div>
-          <h2 id="r-title">Treatment</h2>
-          <p class="meta" id="r-meta"></p>
-        </div>
-        <div class="downloads">
-          <a class="btn" id="dl-pdf" target="_blank" download>Treatment PDF</a>
-          <a class="btn" id="dl-html" target="_blank" download>HTML</a>
-          <a class="btn" id="dl-shots" target="_blank" download>Shot list CSV</a>
-          <a class="btn" id="dl-sched" target="_blank" download>Schedule CSV</a>
-        </div>
+    <section id="screen-reading" class="screen hidden">
+      <p class="kicker">Reading</p>
+      <h1>Is this what the song is doing?</h1>
+      <div id="reading-body" class="card reading"></div>
+      <label>
+        Corrections <span class="opt">optional</span>
+        <textarea id="reading-corrections" rows="4" placeholder="If the reading is wrong, say what the song is actually about."></textarea>
+      </label>
+      <button class="primary" id="reading-continue" type="button">Use this reading</button>
+      <p id="reading-error" class="error hidden"></p>
+    </section>
+
+    <section id="screen-directions" class="screen hidden">
+      <p class="kicker">Directions</p>
+      <h1>Three different films</h1>
+      <p class="lede">Pick one, edit it, or ask for three new ones.</p>
+      <div id="direction-list"></div>
+      <label>
+        Edits to the chosen direction <span class="opt">optional</span>
+        <textarea id="direction-edits" rows="3"></textarea>
+      </label>
+      <div class="stack">
+        <button class="primary" id="direction-choose" type="button">Write this script</button>
+        <button class="ghost" id="direction-refresh" type="button">Show me three new directions</button>
       </div>
+      <p id="direction-error" class="error hidden"></p>
+    </section>
 
-      <div class="concepts" id="concepts"></div>
-
-      <div class="cost card">
-        <h3>Budget</h3>
-        <table>
-          <thead><tr><th>Category</th><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>
-          <tbody id="cost-lines"></tbody>
-          <tfoot>
-            <tr><td colspan="4">Subtotal</td><td id="cost-subtotal"></td></tr>
-            <tr><td colspan="4">Misc</td><td id="cost-misc"></td></tr>
-            <tr class="totals"><td colspan="4">Total</td><td id="cost-total"></td></tr>
-          </tfoot>
-        </table>
-        <p class="meta" id="budget-status"></p>
-      </div>
-
-      <div class="actions">
-        <button class="ghost" id="back-2">Start over</button>
+    <section id="screen-script" class="screen hidden">
+      <p class="kicker">Script</p>
+      <h1 id="script-title"></h1>
+      <p id="script-logline" class="lede"></p>
+      <div id="script-body"></div>
+      <div class="stack">
+        <a class="primary button" id="export-html" href="#">Download readable script</a>
+        <a class="ghost button" id="export-json" href="#">Download JSON for video</a>
+        <button class="ghost" id="start-over" type="button">Start another song</button>
       </div>
     </section>
   </main>
-
-  <footer class="footer">
-    <span>VERSE2 · An OKX.AI ASP · pay-per-call via x402 on X Layer</span>
-  </footer>
-
-  <script src="app.js"></script>
+  <script src="/web/app.js"></script>
 </body>
 </html>

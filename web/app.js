@@ -1,368 +1,291 @@
-// Verse2 single-page app. 4-step flow: audio → interview → loading → results.
-// Talks to /v1/package directly. Payment is via x402 — for the demo we just
-// let the request through (gate is logged-but-not-blocking in mock mode).
+const screens = ["home", "progress", "lyrics", "reading", "directions", "script"];
+let sessionId = null;
+let pollTimer = null;
+let chosenDirection = null;
 
-const $ = (sel) => document.querySelector(sel);
-const $$ = (sel) => document.querySelectorAll(sel);
+const $ = (id) => document.getElementById(id);
 
-const state = {
-  audioUrl: "",
-  interview: {},
-  result: null,
-  selectedConcept: 0,
-  useBypass: false, // true when "Use demo (free)" was clicked; sends x-payment bypass header
-};
-
-function showStep(n) {
-  $$(".step").forEach((el) => el.classList.add("hidden"));
-  $(`#step-${n}`).classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+function show(name) {
+  for (const s of screens) $("screen-" + s).classList.toggle("hidden", s !== name);
 }
 
-function fmtTime(s) {
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${String(sec).padStart(2, "0")}`;
+function setError(id, message) {
+  const el = $(id);
+  if (!message) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = message;
+  el.classList.remove("hidden");
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-function fmtMoney(n, c) {
+async function api(path, options) {
+  const res = await fetch(path, { credentials: "include", ...options });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function stopPoll() {
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = null;
+}
+
+async function poll() {
+  if (!sessionId) return;
   try {
-    return `${c} ${Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-  } catch {
-    return `${c} ${n}`;
-  }
-}
-
-// Step 1 → 2
-$("#form-audio").addEventListener("submit", (e) => {
-  e.preventDefault();
-  state.audioUrl = $("#audio-url").value.trim();
-  if (!state.audioUrl) return;
-  showStep(2);
-});
-
-// If we landed here with ?job=<id> (from the landing page CTA),
-// show the result for that job directly.
-const urlJobId = new URLSearchParams(window.location.search).get("job");
-if (urlJobId) {
-  state.audioUrl = "(loaded from landing page)";
-  showStep(3);
-  startJobViewer(urlJobId);
-}
-
-// ---- DEMO MODE TOGGLE ----
-// "Use demo (free)" in the banner — allows the wizard to run without payment.
-function setDemoMode(on) {
-  state.useBypass = on;
-  const banner = $("#pay-banner");
-  const headline = $("#banner-headline");
-  const sub = $("#banner-sub");
-  if (!banner || !headline || !sub) return;
-  if (on) {
-    banner.classList.add("demo-mode");
-    headline.textContent = "Demo mode (free)";
-    sub.textContent = "Running without x402 payment. No wallet needed.";
-  } else {
-    banner.classList.remove("demo-mode");
-    headline.textContent = "Pay per call: 2 USDT0 via x402 on X Layer";
-    sub.textContent = "0.3 USDT0 per revision · 0.001 USDT0 ≈ nothing for a full package";
-  }
-}
-
-$("#banner-use-demo")?.addEventListener("click", () => {
-  setDemoMode(true);
-  const audioInput = $("#audio-url");
-  if (audioInput) {
-    audioInput.value = window.location.origin + "/demo-track.wav";
-  }
-});
-
-// "Use marketplace" in the banner — open the OKX.AI marketplace for VERSE2
-// Direct agent page if listed, else fall back to marketplace search.
-$("#banner-use-marketplace")?.addEventListener("click", () => {
-  fetch("https://www.okx.ai/agents/5212", { method: "HEAD" })
-    .then((r) => {
-      const url = r.ok ? "https://www.okx.ai/agents/5212" : "https://www.okx.ai/agents";
-      window.open(url, "_blank", "noopener");
-    })
-    .catch(() => window.open("https://www.okx.ai/agents", "_blank", "noopener"));
-});
-
-// "Try the demo track for free" link in the step-1 form
-$("#use-demo-track")?.addEventListener("click", () => {
-  setDemoMode(true);
-  const audioInput = $("#audio-url");
-  if (audioInput) {
-    audioInput.value = window.location.origin + "/demo-track.wav";
-  }
-});
-
-// Step 2 → 3
-$("#form-interview").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  state.interview = {
-    artist_name: $("#i-artist").value.trim() || undefined,
-    track_title: $("#i-title").value.trim() || undefined,
-    track_genre: $("#i-genre").value.trim() || undefined,
-    budget_currency: $("#i-currency").value,
-    budget_cap: $("#i-budget").value ? Number($("#i-budget").value) : undefined,
-    visual_mood: $("#i-mood").value.trim() || undefined,
-    reference_artists: $("#i-refs").value.trim() || undefined,
-    must_haves: $("#i-must").value.trim() || undefined,
-  };
-  showStep(3);
-  await runPackage();
-});
-
-$("#back-1").addEventListener("click", () => showStep(1));
-$("#back-2").addEventListener("click", () => {
-  state.result = null;
-  showStep(1);
-});
-
-const loadingMessages = [
-  "Listening to your track…",
-  "Mapping structure & energy curve…",
-  "Directing 3 visual concepts…",
-  "Computing budget & schedule…",
-];
-
-async function runPackage() {
-  const bar = $("#bar");
-  const msg = $("#loading-msg");
-  const det = $("#loading-detail");
-  let pct = 5;
-  const tick = setInterval(() => {
-    pct = Math.min(90, pct + 4);
-    bar.style.width = pct + "%";
-    const i = Math.min(loadingMessages.length - 1, Math.floor(pct / 25));
-    msg.textContent = loadingMessages[i];
-    det.textContent = `Audio analysis · stage ${i + 1} of ${loadingMessages.length}`;
-  }, 600);
-
-  try {
-    const headers = { "content-type": "application/json" };
-    if (state.useBypass) {
-      // Demo mode — server accepts this header in lieu of a real x402 signature
-      headers["x-payment"] = "demo-bypass";
+    const session = await api("/api/sessions/" + sessionId);
+    render(session);
+    if (!["lyrics_review", "reading_review", "direction_review", "complete", "error"].includes(session.stage)) {
+      pollTimer = setTimeout(poll, 1200);
     }
-    const res = await fetch("/v1/package", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        audio_url: state.audioUrl,
-        interview: state.interview,
-      }),
-    });
-    clearInterval(tick);
-    if (res.status === 402 && !state.useBypass) {
-      // Real x402 challenge returned. Show marketplace CTA.
-      const challenge = await res.json().catch(() => ({}));
-      const cost = challenge?.challenge?.accepts?.[0];
-      bar.style.width = "100%";
-      msg.textContent = "Payment required (x402 v2)";
-      const costStr = cost ? `${(Number(cost.amount) / 1_000_000).toFixed(2)} ${cost.extra?.name || "USDT0"}` : "2 USDT0";
-      det.innerHTML = `This call costs ${costStr} on ${cost?.network || "eip155:196"}.<br>` +
-        `<strong>Two ways to pay:</strong><br>` +
-        `&nbsp;&nbsp;1. Open the <a href="https://www.okx.ai/" target="_blank" rel="noopener" style="color:var(--accent)">OKX.AI marketplace</a> to invoke VERSE2 from there (wallet pre-authorized).<br>` +
-        `&nbsp;&nbsp;2. Or click <button id="fallback-demo" class="link-btn" style="color:var(--accent)">try the demo (free)</button> to run without payment.`;
-      const fallback = $("#fallback-demo");
-      if (fallback) {
-        fallback.addEventListener("click", () => {
-          setDemoMode(true);
-          runPackage();
-        });
-      }
-      return;
-    }
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      bar.style.width = "100%";
-      msg.textContent = "Something went wrong";
-      det.textContent = err.message || `HTTP ${res.status}`;
-      return;
-    }
-    bar.style.width = "100%";
-    state.result = await res.json();
-    state.selectedConcept = state.result.selected_concept_index ?? 0;
-    renderResults();
-    showStep(4);
   } catch (err) {
-    clearInterval(tick);
-    bar.style.width = "100%";
-    msg.textContent = "Network error";
-    det.textContent = String(err);
+    show("progress");
+    setError("progress-error", err.message);
   }
 }
 
-function renderResults() {
-  const r = state.result;
-  if (!r) return;
-  $("#r-title").textContent = `Treatment — ${(r.concepts[state.selectedConcept] || {}).title || ""}`;
-  const a = r.analysis;
-  $("#r-meta").textContent = `${a.tempo.toFixed(0)} BPM · ${(a.duration / 60).toFixed(1)} min · ${a.segments.length} sections · ${a.method}`;
-
-  $("#dl-pdf").href = r.files.treatment_pdf;
-  $("#dl-html").href = r.files.treatment_html;
-  $("#dl-shots").href = r.files.shot_list_csv;
-  $("#dl-sched").href = r.files.shooting_schedule_csv;
-
-  // Concept cards
-  const wrap = $("#concepts");
-  wrap.innerHTML = "";
-  r.concepts.forEach((c, i) => {
-    const card = document.createElement("div");
-    card.className = "concept" + (i === state.selectedConcept ? " selected" : "");
-    card.innerHTML = `
-      <h4>${escapeHtml(c.title)}</h4>
-      <p class="logline">${escapeHtml(c.logline)}</p>
-      <p class="meta">${c.scenes.length} scenes · ${c.scenes.reduce((a, s) => a + s.shots.length, 0)} shots</p>
+function render(session) {
+  if (session.stage === "error") {
+    show("progress");
+    $("progress-title").textContent = "Could not finish";
+    $("progress-label").textContent = "";
+    $("progress-bar").style.width = "100%";
+    setError("progress-error", session.error || "Something went wrong.");
+    return;
+  }
+  if (["queued", "listening", "understanding", "directing", "writing"].includes(session.stage)) {
+    show("progress");
+    $("progress-title").textContent = session.progress_label || "Working";
+    $("progress-label").textContent = "Keep this page open. This can take a few minutes.";
+    $("progress-bar").style.width = `${session.progress || 5}%`;
+    setError("progress-error", "");
+    return;
+  }
+  if (session.stage === "lyrics_review") {
+    show("lyrics");
+    $("lyric-notes").textContent = (session.lyrics?.notes || []).join(" ");
+    $("lyrics-text").value = session.lyrics?.full_text || "";
+    const lines = session.lyrics?.lines || [];
+    $("lyric-timings").innerHTML = lines.length
+      ? lines.map((l) => `<div>${Number(l.start).toFixed(1)}–${Number(l.end).toFixed(1)}s · ${esc(l.text)}</div>`).join("")
+      : "No timed lines yet. Paste lyrics below if you have them.";
+    return;
+  }
+  if (session.stage === "reading_review") {
+    show("reading");
+    const r = session.reading || {};
+    $("reading-body").innerHTML = `
+      <h2>Meaning</h2><p>${esc(r.meaning)}</p>
+      <h2>Story</h2><p>${esc(r.story)}</p>
+      <h2>Emotion</h2><p>${esc(r.emotion)}</p>
+      <h2>Narrator</h2><p>${esc(r.narrator)}</p>
+      <h2>Subtext</h2><p>${esc(r.subtext)}</p>
+      <h2>Key lines</h2>${(r.key_lines || []).map((k) => `<p><strong>${esc(k.line)}</strong> — ${esc(k.why)}</p>`).join("")}
+      <h2>Sound over time</h2>${(r.sound_over_time || []).map((s) => `<p>${Number(s.start).toFixed(1)}–${Number(s.end).toFixed(1)}s: ${esc(s.what)}</p>`).join("")}
+      <h2>Language</h2><p>${esc(r.language_notes)}</p>
+      ${(r.uncertainties || []).length ? `<h2>Uncertainties</h2><p>${esc((r.uncertainties || []).join(" "))}</p>` : ""}
     `;
-    card.addEventListener("click", () => {
-      state.selectedConcept = i;
-      renderResults();
-    });
-    wrap.appendChild(card);
-  });
-
-  // Selected concept detail
-  renderConceptDetail(r.concepts[state.selectedConcept]);
-
-  // Cost
-  const cost = r.cost;
-  const lines = $("#cost-lines");
-  lines.innerHTML = cost.lines
-    .map(
-      (l) => `<tr>
-        <td>${escapeHtml(l.category)}</td>
-        <td>${escapeHtml(l.description)}</td>
-        <td>${l.quantity}</td>
-        <td>${fmtMoney(l.unit_cost, l.currency)}</td>
-        <td>${fmtMoney(l.total, l.currency)}</td>
-      </tr>`
-    )
-    .join("");
-  $("#cost-subtotal").textContent = fmtMoney(cost.subtotal, cost.currency);
-  $("#cost-misc").textContent = fmtMoney(cost.misc, cost.currency);
-  $("#cost-total").textContent = fmtMoney(cost.total, cost.currency);
-  $("#budget-status").textContent =
-    cost.budget_cap != null
-      ? `Budget cap ${fmtMoney(cost.budget_cap, cost.currency)} · ${cost.over_budget ? "OVER BUDGET" : "WITHIN BUDGET"} · ${cost.optimization_attempts} optimization pass${cost.optimization_attempts === 1 ? "" : "es"}`
-      : `Pricing in ${cost.currency}`;
-}
-
-function renderConceptDetail(c) {
-  let detail = $("#concept-detail");
-  if (!detail) {
-    detail = document.createElement("div");
-    detail.id = "concept-detail";
-    detail.className = "concept-detail";
-    $("#concepts").after(detail);
+    return;
   }
-  detail.innerHTML = `
-    <h3>${escapeHtml(c.title)}</h3>
-    <p class="meta">${escapeHtml(c.visual_style)}</p>
-    <p>${escapeHtml(c.pacing)}</p>
-    <div class="scenes">
-      ${c.scenes
-        .map(
-          (s) => `
-        <div class="scene">
-          <div class="scene-head">
-            <h5>${escapeHtml(s.segment_label)}</h5>
-            <span class="time">${fmtTime(s.segment_start)} – ${fmtTime(s.segment_end)}</span>
-          </div>
-          <div class="loc">📍 ${escapeHtml(s.location)}</div>
-          <div class="desc">${escapeHtml(s.description)}</div>
-          <div class="shots">
-            ${s.shots
-              .map(
-                (sh) => `
-              <div class="shot">
-                <span class="type">${escapeHtml(sh.shot_type)}</span>
-                <span>${escapeHtml(sh.description)}</span>
-                <span class="dur">${sh.duration_sec.toFixed(1)}s</span>
-                <span style="color: var(--muted);">${escapeHtml(sh.camera_movement)}</span>
-              </div>`
-              )
-              .join("")}
-          </div>
-        </div>`
-        )
-        .join("")}
-    </div>
-  `;
+  if (session.stage === "direction_review") {
+    show("directions");
+    chosenDirection = chosenDirection || session.directions?.[0]?.id || null;
+    $("direction-list").innerHTML = (session.directions || []).map((d) => `
+      <article class="direction ${d.id === chosenDirection ? "selected" : ""}" data-id="${esc(d.id)}">
+        <h2>${esc(d.title)}</h2>
+        <p>${esc(d.logline)}</p>
+        <p class="meta">${esc(d.why_this_song)}</p>
+        <p>${esc(d.story)}</p>
+        <p class="meta">Opens: ${esc(d.opening)}</p>
+      </article>
+    `).join("");
+    for (const el of document.querySelectorAll(".direction")) {
+      el.addEventListener("click", () => {
+        chosenDirection = el.getAttribute("data-id");
+        render(session);
+      });
+    }
+    return;
+  }
+  if (session.stage === "complete") {
+    show("script");
+    const s = session.script;
+    $("script-title").textContent = s.title;
+    $("script-logline").textContent = s.logline;
+    $("script-body").innerHTML = `
+      <div class="script-block card">
+        <h2>Want</h2><p>${esc(s.want)}</p>
+        <h2>Obstacle</h2><p>${esc(s.obstacle)}</p>
+        <h2>Turning point</h2><p>${esc(s.turning_point)}</p>
+        <h2>Ending</h2><p>${esc(s.ending)}</p>
+        <h2>Visual motif</h2><p>${esc(s.visual_motif)}</p>
+      </div>
+      <div class="script-block card">
+        <h2>Characters</h2>
+        ${(s.characters || []).map((c) => `<p><strong>${esc(c.name)}</strong> — ${esc(c.description)}</p>`).join("")}
+      </div>
+      ${(s.scenes || []).map((scene) => `
+        <div class="script-block card">
+          <h2>${esc(scene.title)}</h2>
+          <p>${esc(scene.summary)}</p>
+          ${(scene.shots || []).map((shot) => `
+            <div class="shot">
+              <strong>${Number(shot.start).toFixed(1)}–${Number(shot.end).toFixed(1)}s</strong>
+              <p>${esc(shot.description)}</p>
+              <p class="meta">${esc(shot.camera)} · ${esc(shot.lyric_ref || "")}</p>
+            </div>
+          `).join("")}
+        </div>
+      `).join("")}
+    `;
+    $("export-html").href = `/api/sessions/${sessionId}/export.html`;
+    $("export-json").href = `/api/sessions/${sessionId}/export.json`;
+  }
 }
 
-function escapeHtml(s) {
-  if (s == null) return "";
-  return String(s)
+function esc(value) {
+  return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+    .replace(/>/g, "&gt;");
 }
 
-// ---- VIEW AN EXISTING JOB (used when landing page redirects with ?job=) ----
-function startJobViewer(jobId) {
-  const loadingMsg = $("#loading-msg");
-  const loadingDetail = $("#loading-detail");
-  const bar = $("#bar");
-  if (loadingMsg) loadingMsg.textContent = `Loading job ${jobId.slice(0, 8)}…`;
-  if (loadingDetail) loadingDetail.textContent = "fetching from server…";
-  if (bar) bar.style.width = "30%";
+$("audio-file").addEventListener("change", () => {
+  const file = $("audio-file").files[0];
+  $("file-label").textContent = file ? file.name : "Tap to choose an audio file";
+  setError("home-error", "");
+});
 
-  const start = Date.now();
-  const POLL_TIMEOUT = 120_000;
-  const POLL_INTERVAL = 1500;
-
-  const stages = [
-    { at: 0, msg: "fetching from server…", bar: 30 },
-    { at: 5000, msg: "audio analysis…", bar: 50 },
-    { at: 12000, msg: "writing visual concepts (LLM)…", bar: 70 },
-    { at: 25000, msg: "computing budget + schedule…", bar: 85 },
-    { at: 40000, msg: "rendering treatment + shot list…", bar: 95 },
-  ];
-  let stageIdx = 0;
-  function tickStage() {
-    if (stageIdx >= stages.length) return;
-    const s = stages[stageIdx];
-    if (Date.now() - start >= s.at) {
-      if (loadingDetail) loadingDetail.textContent = s.msg;
-      if (bar) bar.style.width = s.bar + "%";
-      stageIdx += 1;
-    }
-    if (stageIdx < stages.length) setTimeout(tickStage, 500);
+$("start-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setError("home-error", "");
+  const file = $("audio-file").files[0];
+  const url = $("audio-url").value.trim();
+  if (!file && !url) {
+    setError("home-error", "Choose an audio file or paste an audio URL.");
+    return;
   }
-  setTimeout(tickStage, 100);
-
-  const poll = setInterval(async () => {
-    if (Date.now() - start > POLL_TIMEOUT) {
-      clearInterval(poll);
-      if (loadingMsg) loadingMsg.textContent = "Taking longer than expected";
-      if (loadingDetail) loadingDetail.textContent = "The LLM run is slow. Refresh the page in a minute, or check the link in your dashboard.";
+  const body = new FormData();
+  if (file) body.append("audio", file);
+  if (url) body.append("audio_url", url);
+  body.append("title", $("title").value.trim());
+  body.append("artist", $("artist").value.trim());
+  body.append("notes", $("notes").value.trim());
+  try {
+    show("progress");
+    $("progress-title").textContent = "Uploading";
+    $("progress-label").textContent = "Sending the song…";
+    const session = await api("/api/sessions", { method: "POST", body });
+    sessionId = session.id;
+    stopPoll();
+    poll();
+  } catch (err) {
+    show("home");
+    const warning = $("key-warning");
+    if (!warning.classList.contains("hidden") && err.message === warning.textContent) {
+      warning.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    try {
-      const r = await fetch(`/v1/jobs/${jobId}`, { cache: "no-store" });
-      if (!r.ok) return;
-      const j = await r.json();
-      if (j.status === "complete" || j.result) {
-        clearInterval(poll);
-        state.result = j.result;
-        if (bar) bar.style.width = "100%";
-        renderResults();
-        showStep(4);
-      } else if (j.status === "error") {
-        clearInterval(poll);
-        if (loadingMsg) loadingMsg.textContent = "Generation failed";
-        if (loadingDetail) loadingDetail.textContent = j.error || "Unknown error — try again.";
-      } else {
-        if (loadingDetail) loadingDetail.textContent = `status: ${j.status || "running"}…`;
-      }
-    } catch {
-      // network blip, keep polling
-    }
-  }, POLL_INTERVAL);
-}
+    setError("home-error", err.message);
+  }
+});
+
+$("lyrics-continue").addEventListener("click", async () => {
+  setError("lyrics-error", "");
+  try {
+    await api(`/api/sessions/${sessionId}/lyrics`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ full_text: $("lyrics-text").value }),
+    });
+    show("progress");
+    stopPoll();
+    poll();
+  } catch (err) {
+    setError("lyrics-error", err.message);
+  }
+});
+
+$("lyrics-instrumental").addEventListener("click", async () => {
+  setError("lyrics-error", "");
+  try {
+    await api(`/api/sessions/${sessionId}/lyrics`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ instrumental: true, full_text: "" }),
+    });
+    show("progress");
+    stopPoll();
+    poll();
+  } catch (err) {
+    setError("lyrics-error", err.message);
+  }
+});
+
+$("reading-continue").addEventListener("click", async () => {
+  setError("reading-error", "");
+  try {
+    await api(`/api/sessions/${sessionId}/reading`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ corrections: $("reading-corrections").value }),
+    });
+    show("progress");
+    stopPoll();
+    poll();
+  } catch (err) {
+    setError("reading-error", err.message);
+  }
+});
+
+$("direction-choose").addEventListener("click", async () => {
+  setError("direction-error", "");
+  if (!chosenDirection) {
+    setError("direction-error", "Pick one direction first.");
+    return;
+  }
+  try {
+    await api(`/api/sessions/${sessionId}/directions/choose`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ direction_id: chosenDirection, edits: $("direction-edits").value }),
+    });
+    show("progress");
+    stopPoll();
+    poll();
+  } catch (err) {
+    setError("direction-error", err.message);
+  }
+});
+
+$("direction-refresh").addEventListener("click", async () => {
+  setError("direction-error", "");
+  try {
+    chosenDirection = null;
+    await api(`/api/sessions/${sessionId}/directions/refresh`, { method: "POST" });
+    show("progress");
+    stopPoll();
+    poll();
+  } catch (err) {
+    setError("direction-error", err.message);
+  }
+});
+
+$("start-over").addEventListener("click", () => {
+  sessionId = null;
+  chosenDirection = null;
+  stopPoll();
+  $("start-form").reset();
+  $("file-label").textContent = "Tap to choose an audio file";
+  show("home");
+});
+
+api("/api/meta").then((meta) => {
+  if (!meta.model_key) {
+    $("key-warning").textContent = meta.missing_key_message;
+    $("key-warning").classList.remove("hidden");
+  }
+}).catch(() => {});
